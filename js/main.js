@@ -7,12 +7,15 @@ import {
   balanceOf,
   buildPlan,
   chosenPitches,
+  fillMissingTotals,
   isExcluded,
   playerRole,
   ratingsFor,
   seasonForm,
   seasonTotals,
   toNumber,
+  trackUpgrade,
+  waitingUpgrades,
   withRating,
 } from './planner.js';
 import { loadState, readBackup, saveState } from './storage.js';
@@ -57,8 +60,15 @@ function update(id, entry) {
   save();
 }
 
-const setRating = (id, rating) => update(id, withRating(state[id], rating));
-const setStat = (id, value) => update('me', { ...state.me, [id]: value });
+function setRating(id, rating) {
+  state.me = { ...state.me, since: trackUpgrade(state, id, rating) };
+  update(id, withRating(state[id], rating));
+}
+
+function setStat(id, value) {
+  const since = fillMissingTotals(state.me?.since, id, value);
+  update('me', { ...state.me, since, [id]: value });
+}
 
 function togglePitch(id) {
   const chosen = chosenPitches(state);
@@ -326,6 +336,15 @@ function renderForm() {
   $('form').textContent = `From your stats: ${notes.join(', ')}.`;
 }
 
+/** Names upgrades that need more games before the stats can show a change. */
+function renderWaiting(ratings) {
+  const waiting = waitingUpgrades(state).map(
+    ({ id, left, unit }) => `${ratings[id].name} (${count(left, `more ${unit}`)})`,
+  );
+  $('waiting').hidden = !waiting.length;
+  $('waiting').textContent = `Waiting to see if it worked: ${waiting.join(', ')}. Keep your stats up to date.`;
+}
+
 function renderTotals() {
   const { rates, needsInnings, needsAtBats } = seasonTotals(state.me);
   const { uses } = playerRole(state);
@@ -361,6 +380,7 @@ function render() {
   renderNext(plan, ratings);
   renderPlan(plan, ratings);
   renderForm();
+  renderWaiting(ratings);
   renderTotals();
 }
 

@@ -1,6 +1,7 @@
 // The ranking logic. No page code here, so it can be tested on its own.
 
 import {
+  FADE_POINTS,
   MAX_PITCHES,
   PITCH_ORDER_FACTORS,
   PITCH_WEIGHTS,
@@ -9,6 +10,8 @@ import {
   PITCHING_ROLES,
   POSITIONS,
   RATINGS,
+  RUNNING_TOTALS,
+  WAIT_FOR,
 } from './data.js';
 
 const MAX_STEPS = 8;
@@ -242,35 +245,139 @@ export function seasonTotals(me = {}) {
   };
 }
 
-/** Value of a point in each rating, before price and current rating. */
-function ratingWeights(state, ratings) {
-  const form = seasonForm(state.me);
-  const totals = seasonTotals(state.me);
+// ---------- Results since an upgrade ----------
+
+const toOuts = (ip) => Math.round(toInnings(ip) * 3);
+const fromOuts = (outs) => Math.floor(outs / 3) + (outs % 3) / 10;
+
+/** Season totals minus those saved at an upgrade. */
+function statsSince(me, saved) {
+  // A total lower than before means a new season, so every game is new.
+  const newSeason = RUNNING_TOTALS.some(
+    (stat) => toNumber(me[stat]) !== null && me[stat] < (toNumber(saved[stat]) ?? 0),
+  );
+  if (newSeason) return me;
+
+  const recent = { ...me };
+  for (const stat of RUNNING_TOTALS) {
+    const now = toNumber(me[stat]);
+    const before = toNumber(saved[stat]);
+    if (now === null || before === null) recent[stat] = null;
+    else recent[stat] = stat === 'ip' ? fromOuts(toOuts(now) - toOuts(before)) : now - before;
+  }
+  return recent;
+}
+
+/** How far a rating is through its wait after an upgrade, or null if none. */
+function upgradeProgress(me, id, side) {
+  const saved = me?.since?.[id];
+  if (!saved) return null;
+  const { stat, amount, unit } = WAIT_FOR[id] ?? WAIT_FOR[side] ?? WAIT_FOR.other;
+  const recent = statsSince(me, saved);
+  const played = stat === 'ip' ? toInnings(toNumber(recent.ip)) : (toNumber(recent[stat]) ?? 0);
+  return { saved, recent, unit, left: Math.max(0, Math.ceil(amount - played)) };
+}
+
+/**
+ * Returns the saved upgrades after a rating changes. Each one keeps the season
+ * totals at the last upgrade, and the rating (v) the current stats reflect.
+ */
+export function trackUpgrade(state, id, rating) {
+  const since = { ...state.me?.since };
+  const old = toNumber(state[id]?.v);
+  if (old === null || rating === null) {
+    delete since[id];
+  } else if (rating > old) {
+    const side = availableRatings(state)[id]?.side;
+    const progress = upgradeProgress(state.me, id, side);
+    const v = progress && progress.left > 0 ? progress.saved.v : old;
+    since[id] = { v };
+    for (const stat of RUNNING_TOTALS) since[id][stat] = toNumber(state.me?.[stat]);
+  } else if (since[id] && rating <= since[id].v) {
+    delete since[id];
+  }
+  return since;
+}
+
+/** Adds a total to upgrades made before it was first entered. */
+export function fillMissingTotals(since = {}, stat, value) {
+  if (!RUNNING_TOTALS.includes(stat)) return since;
+  return Object.fromEntries(
+    Object.entries(since).map(([id, saved]) => [id, { ...saved, [stat]: saved[stat] ?? value }]),
+  );
+}
+
+// ---------- Weights ----------
+
+/** How strongly a set of stats points at one rating. 1 means not at all. */
+function statBoost(me, id, part) {
+  const form = seasonForm(me);
+  const totals = seasonTotals(me);
+  let boost = totals.boosts[id] ?? 1;
+  if (part === 'break') boost *= totals.breakBoost;
+
+  // The more specific averages replace the overall average when entered.
+  const usesOverallAverage =
+    (id === 'clt' && totals.avgScoring === null) ||
+    (id === 'cl' && totals.avgLeft === null) ||
+    (id === 'cr' && totals.avgRight === null);
+  if (usesOverallAverage) boost *= form.contact;
+  if (id === 'pl' || id === 'pr') boost *= form.power;
+  return boost;
+}
+
+/**
+ * Returns a function giving the value of a point in a rating, before price.
+ * Stats take time to show an upgrade, so a push fades as points are bought.
+ */
+function pointValues(state, ratings) {
+  const me = state.me ?? {};
+  const form = seasonForm(me);
   const { twoWay } = playerRole(state);
   const hittingShare = twoWay ? balanceOf(state) : DEFAULT_BALANCE;
   const pitchingShare = twoWay ? 100 - balanceOf(state) : DEFAULT_BALANCE;
 
-  const weights = {};
-  for (const [id, { weight, side, part }] of Object.entries(ratings)) {
-    const boost = (totals.boosts[id] ?? 1) * (part === 'break' ? totals.breakBoost : 1);
-    let value = weight * boost;
+  const details = {};
+  for (const [id, { side, part }] of Object.entries(ratings)) {
+    const progress = upgradeProgress(me, id, side);
+    const waiting = progress !== null && progress.left > 0;
+    // Power is judged on AVG, which can't be split into old and new games.
+    const useRecent = progress !== null && !waiting && id !== 'pl' && id !== 'pr';
+    details[id] = {
+      boost: statBoost(useRecent ? progress.recent : me, id, part),
+      reflects: waiting ? progress.saved.v : state[id]?.v,
+    };
+  }
+
+  return (id, rating) => {
+    const { weight, side } = ratings[id];
+    const { boost: full, reflects } = details[id];
+    const fade = clamp(1 - (rating - reflects) / FADE_POINTS, 0, 1);
+    const boost = full > 1 ? 1 + (full - 1) * fade : full;
+
     // A good OPS or ERA lowers a whole side of the plan, but it shouldn't hide
     // a weakness the stats show directly, such as short starts.
-    const adjust = (factor) => (boost > 1 ? Math.max(1, factor) : factor);
+    const evidence = clamp((boost - 1) / 0.25, 0, 1);
+    const adjust = (factor) => (factor < 1 ? factor + (1 - factor) * evidence : factor);
+
+    let value = weight * boost;
     if (side === 'hitting') value *= (hittingShare / 50) * adjust(form.hitting);
     if (side === 'pitching') value *= (pitchingShare / 50) * adjust(form.pitching);
+    // Low ratings gain more from a point than high ones.
+    return value * Math.max(0.15, (85 - rating) / 35);
+  };
+}
 
-    // The more specific averages replace the overall average when entered.
-    const usesOverallAverage =
-      (id === 'clt' && totals.avgScoring === null) ||
-      (id === 'cl' && totals.avgLeft === null) ||
-      (id === 'cr' && totals.avgRight === null);
-    if (usesOverallAverage) value *= form.contact;
-    if (id === 'pl' || id === 'pr') value *= form.power;
-
-    weights[id] = value;
+/** Upgrades still waiting for enough games: [{ id, left, unit }]. */
+export function waitingUpgrades(state) {
+  const waiting = [];
+  for (const [id, { side, part }] of Object.entries(ratingsFor(state))) {
+    const progress = upgradeProgress(state.me, id, side);
+    if (progress && progress.left > 0 && statBoost(state.me, id, part) > 1.05) {
+      waiting.push({ id, left: progress.left, unit: progress.unit });
+    }
   }
-  return weights;
+  return waiting;
 }
 
 /**
@@ -281,7 +388,7 @@ function ratingWeights(state, ratings) {
  */
 export function buildPlan(state) {
   const available = ratingsFor(state);
-  const weights = ratingWeights(state, available);
+  const valueOf = pointValues(state, available);
   const steps = [];
   const ratings = {};
   for (const id of Object.keys(available)) {
@@ -294,9 +401,7 @@ export function buildPlan(state) {
     let bestValue = 0;
     for (const [id, rating] of Object.entries(ratings)) {
       if (rating >= HIGHEST_TARGET) continue;
-      // Low ratings gain more from a point than high ones.
-      const need = Math.max(0.15, (85 - rating) / 35);
-      const value = (weights[id] * need) / priceAt(state[id], rating).cost;
+      const value = valueOf(id, rating) / priceAt(state[id], rating).cost;
       if (value > bestValue) {
         best = id;
         bestValue = value;

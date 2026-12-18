@@ -6,8 +6,11 @@ import {
   buildPlan,
   nextStop,
   ratingsFor,
+  fillMissingTotals,
   seasonTotals,
   toInnings,
+  trackUpgrade,
+  waitingUpgrades,
   withRating,
 } from '../js/planner.js';
 import { cleanState, readBackup } from '../js/storage.js';
@@ -169,4 +172,66 @@ test('a low ERA does not hide short starts', () => {
   const first = (gs) => buildPlan({ ...ratings, me: { ...me, gs } })[0].id;
   assert.equal(first(17), 'sta');
   assert.equal(first(11), 'ctl');
+});
+
+/** Buys points the way the page does. */
+const upgrade = (state, id, rating) => ({
+  ...state,
+  [id]: withRating(state[id], rating),
+  me: { ...state.me, since: trackUpgrade(state, id, rating) },
+});
+
+const TIRED = {
+  sta: { v: 50, cost: 4 },
+  ctl: { v: 50, cost: 4 },
+  me: { pitching: 'starter', ip: 72.2, gs: 17 },
+};
+const staminaShare = (state) => {
+  // Ranks stamina by the highest price at which it still beats control.
+  let price = 1;
+  while (price < 60 && buildPlan({ ...state, sta: { ...state.sta, cost: price } })[0].id === 'sta') price += 1;
+  return price;
+};
+
+test('a push fades once points are bought, and names what it waits for', () => {
+  const bought = upgrade(TIRED, 'sta', 55);
+  const untracked = { ...bought, me: TIRED.me };
+  assert.ok(staminaShare(bought) <= staminaShare(untracked));
+  assert.deepEqual(waitingUpgrades(TIRED), []);
+  assert.deepEqual(waitingUpgrades(bought), [{ id: 'sta', left: 5, unit: 'start' }]);
+  // Buying one at a time is the same as all at once.
+  let steps = TIRED;
+  for (let v = 51; v <= 55; v += 1) steps = upgrade(steps, 'sta', v);
+  assert.deepEqual(steps.me.since, bought.me.since);
+});
+
+test('after enough games, only the new ones count', () => {
+  const bought = upgrade(TIRED, 'sta', 55);
+  const later = (ip) => ({ ...bought, me: { ...bought.me, ip, gs: 22 } });
+  const fixed = later(105.2); // 33 innings in 5 starts
+  const still = later(92.2); // 20 innings in 5 starts
+  assert.deepEqual(waitingUpgrades(still), []);
+  const untracked = { ...fixed, me: { ...fixed.me, since: {} } };
+  assert.ok(staminaShare(still) >= staminaShare(fixed));
+  assert.ok(staminaShare(fixed) <= staminaShare(untracked));
+});
+
+test('a new season counts every game as new', () => {
+  const bought = upgrade(TIRED, 'sta', 55);
+  const next = { ...bought, me: { ...bought.me, ip: 12, gs: 2 } };
+  assert.equal(waitingUpgrades({ ...next, me: { ...next.me, ip: 24, gs: 5 } }).length, 0);
+  assert.ok(buildPlan(next).length);
+});
+
+test('undoing an upgrade forgets it, and late totals are filled in', () => {
+  const bought = upgrade(TIRED, 'sta', 51);
+  assert.equal(upgrade(bought, 'sta', 50).me.since.sta, undefined);
+  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: null } }, 'bba', 9).ctl.bba, 9);
+  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: 3 } }, 'bba', 9).ctl.bba, 3);
+});
+
+test('backups keep tracked upgrades', () => {
+  const bought = upgrade(TIRED, 'sta', 55);
+  assert.deepEqual(readBackup(JSON.stringify(bought)).me.since, bought.me.since);
+  assert.deepEqual(readBackup('{"me":{"since":{"sta":{"v":"x"},"junk":{"v":1}}}}').me.since, {});
 });

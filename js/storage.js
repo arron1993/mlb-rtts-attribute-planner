@@ -1,6 +1,6 @@
 // Saves everything in this browser with localStorage, and reads backup files.
 
-import { PITCHES, PITCHING_ROLES, POSITIONS, RATINGS, STATS } from './data.js';
+import { PITCHES, PITCHING_ROLES, POSITIONS, RATINGS, RUNNING_TOTALS, STATS } from './data.js';
 
 const KEY = 'rtts-upgrade-planner';
 
@@ -34,6 +34,17 @@ export function cleanState(raw) {
   const me = isObject(raw.me) ? raw.me : {};
   for (const [id, { max }] of Object.entries(STATS)) {
     if (isNumber(me[id])) state.me[id] = within(me[id], max);
+  }
+  if (isObject(me.since)) {
+    state.me.since = {};
+    for (const id of ratingIds) {
+      const saved = me.since[id];
+      if (!isObject(saved) || !isNumber(saved.v)) continue;
+      state.me.since[id] = { v: within(saved.v, 99) };
+      for (const stat of RUNNING_TOTALS) {
+        state.me.since[id][stat] = within(saved[stat], STATS[stat].max);
+      }
+    }
   }
   const known = (list, options) =>
     Array.isArray(list) ? [...new Set(list)].filter((id) => Object.hasOwn(options, id)) : [];

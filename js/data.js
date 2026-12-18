@@ -122,3 +122,16 @@ export const STATS = {
   ha: { max: 999, whole: true },
   bal: { max: 80, whole: true },
 };
+
+/** Stats that only go up, so games since an upgrade can be worked out. */
+export const RUNNING_TOTALS = ['ab', 'so', 'err', 'gs', 'ip', 'bba', 'ha'];
+
+/** How much to play after an upgrade before judging it on new games alone. */
+export const WAIT_FOR = {
+  sta: { stat: 'gs', amount: 5, unit: 'start' },
+  pitching: { stat: 'ip', amount: 20, unit: 'inning' },
+  other: { stat: 'ab', amount: 100, unit: 'at-bat' },
+};
+
+/** Points bought before a weakness stops pushing a rating up the plan. */
+export const FADE_POINTS = 10;
