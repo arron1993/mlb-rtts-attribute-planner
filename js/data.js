@@ -69,29 +69,29 @@ export const RATINGS = {
 };
 
 /**
- * Pitches to choose from. Faster pitches gain most from velocity. For the
+ * Pitches to choose from, in the game's order. Faster pitches gain most from velocity. For the
  * rest only break counts, because the speed gap from the fastball helps.
  */
 export const PITCHES = {
-  fourseam: { name: '4-seam', fast: true },
-  twoseam: { name: '2-seam', fast: true },
+  fourseam: { name: '4-seam fastball', short: '4-seam', fast: true },
   sinker: { name: 'Sinker', fast: true },
-  cutter: { name: 'Cutter', fast: true },
-  slider: { name: 'Slider' },
-  sweeper: { name: 'Sweeper' },
-  slurve: { name: 'Slurve' },
   curveball: { name: 'Curveball' },
-  knucklecurve: { name: 'Knuckle curve' },
-  sweepingcurve: { name: 'Sweeping curve' },
-  twelvesixcurve: { name: '12-6 curve' },
-  changeup: { name: 'Changeup' },
-  circlechange: { name: 'Circle change' },
-  vulcanchange: { name: 'Vulcan change' },
-  palmball: { name: 'Palmball' },
+  slider: { name: 'Slider' },
+  slurve: { name: 'Slurve' },
   splitter: { name: 'Splitter' },
-  forkball: { name: 'Forkball' },
-  screwball: { name: 'Screwball' },
+  changeup: { name: 'Changeup' },
   knuckleball: { name: 'Knuckleball' },
+  twoseam: { name: '2-seam fastball', short: '2-seam', fast: true },
+  cutter: { name: 'Cutter', fast: true },
+  circlechange: { name: 'Circle change' },
+  palmball: { name: 'Palmball' },
+  forkball: { name: 'Forkball' },
+  knucklecurve: { name: 'Knuckle-curve' },
+  screwball: { name: 'Screwball' },
+  twelvesixcurve: { name: '12-6 curve' },
+  sweepingcurve: { name: 'Sweeping curve' },
+  sweeper: { name: 'Sweeper' },
+  vulcanchange: { name: 'Vulcan change' },
 };
 
 export const MAX_PITCHES = 5;
@@ -102,20 +102,6 @@ export const PITCH_WEIGHTS = {
 /** Pitches thrown most matter most: first pick, second pick and so on. */
 export const PITCH_ORDER_FACTORS = [1, 0.8, 0.5, 0.25, 0.2];
 
-/**
- * The "What's going wrong?" buttons. Each boosts the ratings that fix it.
- * A button is hidden once season stats answer the same question.
- */
-export const PROBLEMS = {
-  k: { label: 'I strike out a lot', use: 'bat', boosts: { vis: 2, cr: 1.2, cl: 1.2 } },
-  fly: { label: 'Good swings get caught', use: 'bat', boosts: { pr: 1.5, pl: 1.5 } },
-  risp: { label: 'I fail with runners on', use: 'bat', boosts: { clt: 2 } },
-  bb: { label: 'I walk batters', use: 'pitch', boosts: { ctl: 1.7 } },
-  hit: { label: 'I give up hits', use: 'pitch', boosts: { h9: 1.7, h9l: 1.7, pcl: 1.2 } },
-  tire: { label: 'I tire early', use: 'pitch', boosts: { sta: 2.5 } },
-  err: { label: 'I make errors', use: 'glove', boosts: { fld: 3, rea: 3, acc: 3 } },
-};
-
 /** Number boxes for season stats, plus the hitting/pitching slider. Keys match the input ids. */
 export const STATS = {
   avg: { max: 1, decimals: 3 },
@@ -124,7 +110,10 @@ export const STATS = {
   ar: { max: 1, decimals: 3 },
   ab: { max: 999, whole: true },
   so: { max: 999, whole: true },
+  risp: { max: 1, decimals: 3 },
+  err: { max: 999, whole: true },
   era: { max: 99, decimals: 2 },
+  gs: { max: 99, whole: true },
   ip: { max: 999 },
   bba: { max: 999, whole: true },
   ha: { max: 999, whole: true },
