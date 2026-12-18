@@ -1,0 +1,293 @@
+// The ranking logic. No page code here, so it can be tested on its own.
+
+import {
+  MAX_PITCHES,
+  PITCH_ORDER_FACTORS,
+  PITCH_WEIGHTS,
+  PITCHER_ONLY_BOOSTS,
+  PITCHES,
+  PITCHING_ROLES,
+  POSITIONS,
+  PROBLEMS,
+  RATINGS,
+} from './data.js';
+
+const MAX_STEPS = 8;
+const MAX_ROUNDS = 24;
+const HIGHEST_TARGET = 95;
+const MIN_INNINGS = 10;
+const MIN_AT_BATS = 30;
+const PRICE_RISE_GUESS = 1.4;
+
+/** Returns x if it is a usable number, otherwise null. */
+export const toNumber = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+
+const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+
+/** Prices change when a rating reaches 49, 59, 69 and so on. */
+export const priceBand = (rating) => Math.floor((rating + 1) / 10);
+
+/** The next sensible place to stop: a 5, or a 9 just before the price rises. */
+export function nextStop(rating) {
+  const digit = rating % 10;
+  if (digit === 9) return Math.min(99, rating + 6);
+  if (digit < 5) return rating - digit + 5;
+  return Math.min(99, rating - digit + 9);
+}
+
+/** What the player does, which decides the ratings and stats they have. */
+export function playerRole(state) {
+  const pitching = PITCHING_ROLES[state.me?.pitching];
+  const position = POSITIONS[state.me?.position];
+  const pitches = Boolean(pitching);
+  const bats = Boolean(position);
+  const catches = state.me?.position === 'c';
+  const fields = pitches || (bats && state.me.position !== 'dh');
+  return {
+    pitches,
+    bats,
+    twoWay: pitches && bats,
+    uses: {
+      pitch: pitches,
+      bat: bats,
+      glove: fields,
+      react: fields && (pitches || !catches),
+      catch: catches,
+      all: pitches || bats,
+    },
+    boosts: { ...pitching?.boosts, ...(bats ? position.boosts : PITCHER_ONLY_BOOSTS) },
+  };
+}
+
+/** The problem buttons the player has tapped, if they suit their role. */
+export function activeProblems(state) {
+  const { uses } = playerRole(state);
+  const flags = Array.isArray(state.me?.flags) ? state.me.flags : [];
+  return flags.filter((id) => uses[PROBLEMS[id]?.use]);
+}
+
+/** The player's pitches, most used first. */
+export const chosenPitches = (state) =>
+  Array.isArray(state.me?.pitches)
+    ? state.me.pitches.filter((id) => Object.hasOwn(PITCHES, id)).slice(0, MAX_PITCHES)
+    : [];
+
+/** Every rating this player has, with weights adjusted for their position. */
+export function availableRatings(state) {
+  const { uses, boosts, pitches } = playerRole(state);
+  const ratings = {};
+  for (const [id, rating] of Object.entries(RATINGS)) {
+    if (uses[rating.use]) ratings[id] = { ...rating, weight: rating.weight * (boosts[id] ?? 1) };
+  }
+  if (!pitches) return ratings;
+
+  chosenPitches(state).forEach((pitch, order) => {
+    const { name, fast } = PITCHES[pitch];
+    const weights = fast ? PITCH_WEIGHTS.fast : PITCH_WEIGHTS.other;
+    for (const part of ['velocity', 'break']) {
+      ratings[`${pitch}-${part}`] = {
+        name: `${name} ${part}`,
+        short: `${name} ${part === 'velocity' ? 'velo' : 'brk'}`,
+        group: 'Pitches',
+        weight: weights[part] * PITCH_ORDER_FACTORS[order],
+        side: 'pitching',
+        part,
+      };
+    }
+  });
+  return ratings;
+}
+
+export const isExcluded = (state, id) =>
+  Array.isArray(state.me?.excluded) && state.me.excluded.includes(id);
+
+/** The ratings to plan with: everything available except what's left out. */
+export const ratingsFor = (state) =>
+  Object.fromEntries(Object.entries(availableRatings(state)).filter(([id]) => !isExcluded(state, id)));
+
+/** Share of a two-way plan for hitting, from 20 to 80. The rest is pitching. */
+export const balanceOf = (state) => clamp(toNumber(state.me?.bal) ?? 60, 20, 80);
+
+/** Price of the next point at a given rating, guessing if the band is new. */
+function priceAt(entry, rating) {
+  const currentBand = priceBand(entry.v);
+  const band = priceBand(rating);
+  if (band === currentBand) return { cost: entry.cost, guessed: false };
+
+  const remembered = toNumber(entry.p?.[band]);
+  if (remembered !== null) return { cost: remembered, guessed: false };
+
+  return {
+    cost: Math.ceil(entry.cost * PRICE_RISE_GUESS ** (band - currentBand)),
+    guessed: true,
+  };
+}
+
+/**
+ * Returns a rating entry moved to a new value. Crossing a price band stores
+ * the old price and restores the new band's price if it was entered before.
+ */
+export function withRating(entry = {}, rating) {
+  const old = toNumber(entry.v);
+  if (old === null || rating === null || priceBand(old) === priceBand(rating)) {
+    return { ...entry, v: rating };
+  }
+  const p = { ...entry.p, [priceBand(old)]: toNumber(entry.cost) };
+  return { ...entry, v: rating, p, cost: toNumber(p[priceBand(rating)]) };
+}
+
+/**
+ * How the headline stats shift the plan. 1 means no change.
+ * Neutral is .260 AVG, .750 OPS and 4.00 ERA.
+ */
+export function seasonForm(me = {}) {
+  const avg = toNumber(me.avg);
+  const ops = toNumber(me.ops);
+  const era = toNumber(me.era);
+  return {
+    hitting: ops === null ? 1 : clamp(1 + (0.75 - ops) * 2, 0.7, 1.6),
+    pitching: era === null ? 1 : clamp(1 + (era - 4) * 0.15, 0.7, 1.6),
+    contact: avg === null ? 1 : clamp(1 + (0.26 - avg) * 4, 0.8, 1.3),
+    // A low OPS for the average means few extra-base hits.
+    power: avg === null || ops === null ? 1 : clamp(1 + (2.9 * avg - ops) * 2, 0.85, 1.25),
+  };
+}
+
+/** Converts baseball innings, where 12.1 means 12 and a third. */
+export const toInnings = (ip) =>
+  ip === null ? 0 : Math.floor(ip) + Math.round((ip % 1) * 10) / 3;
+
+/**
+ * Rates worked out from season totals, and how they shift single ratings.
+ * Small samples are ignored.
+ */
+export function seasonTotals(me = {}) {
+  const innings = toInnings(toNumber(me.ip));
+  const atBats = toNumber(me.ab);
+  const walks = toNumber(me.bba);
+  const hits = toNumber(me.ha);
+  const strikeouts = toNumber(me.so);
+  const avgLeft = toNumber(me.al);
+  const avgRight = toNumber(me.ar);
+
+  const rates = {};
+  const boosts = {};
+  let breakBoost = 1;
+  const boost = (ids, factor) => {
+    for (const id of ids) boosts[id] = (boosts[id] ?? 1) * factor;
+  };
+
+  // Rate keys match PROBLEMS, so a known rate can replace its button.
+  if (innings >= MIN_INNINGS && walks !== null) {
+    rates.bb = (walks * 9) / innings;
+    boost(['ctl'], clamp(1 + (rates.bb - 3.3) * 0.2, 0.7, 1.8));
+  }
+  if (innings >= MIN_INNINGS && hits !== null) {
+    rates.hit = (hits * 9) / innings;
+    boost(['h9', 'h9l'], clamp(1 + (rates.hit - 8.5) * 0.1, 0.7, 1.7));
+    breakBoost = clamp(1 + (rates.hit - 8.5) * 0.05, 0.85, 1.35);
+  }
+  if (atBats >= MIN_AT_BATS && strikeouts !== null) {
+    rates.k = strikeouts / atBats;
+    boost(['cl', 'cr'], clamp(1 + (rates.k - 0.25) * 1.5, 0.8, 1.4));
+    boost(['vis'], clamp(1 + (rates.k - 0.25) * 4, 0.7, 2));
+  }
+  if (avgLeft !== null) boost(['cl', 'pl'], clamp(1 + (0.26 - avgLeft) * 4, 0.7, 1.5));
+  if (avgRight !== null) boost(['cr', 'pr'], clamp(1 + (0.26 - avgRight) * 4, 0.7, 1.5));
+
+  return {
+    rates,
+    boosts,
+    breakBoost,
+    avgLeft,
+    avgRight,
+    needsInnings: innings > 0 && innings < MIN_INNINGS,
+    needsAtBats: atBats > 0 && atBats < MIN_AT_BATS,
+  };
+}
+
+/** Value of a point in each rating, before price and current rating. */
+function ratingWeights(state, ratings) {
+  const form = seasonForm(state.me);
+  const totals = seasonTotals(state.me);
+  const { twoWay } = playerRole(state);
+  const hittingShare = twoWay ? balanceOf(state) : 60;
+  const pitchingShare = twoWay ? 100 - balanceOf(state) : 60;
+  const problems = activeProblems(state).filter(
+    (id) => totals.rates[id] === undefined,
+  );
+
+  const weights = {};
+  for (const [id, { weight, side, part }] of Object.entries(ratings)) {
+    let value = weight * (totals.boosts[id] ?? 1);
+    if (part === 'break') value *= totals.breakBoost;
+    if (side === 'hitting') value *= (hittingShare / 50) * form.hitting;
+    if (side === 'pitching') value *= (pitchingShare / 50) * form.pitching;
+
+    // The left/right averages replace the overall average when entered.
+    const usesOverallAverage =
+      id === 'clt' ||
+      (id === 'cl' && totals.avgLeft === null) ||
+      (id === 'cr' && totals.avgRight === null);
+    if (usesOverallAverage) value *= form.contact;
+    if (id === 'pl' || id === 'pr') value *= form.power;
+
+    for (const problem of problems) value *= PROBLEMS[problem].boosts[id] ?? 1;
+    weights[id] = value;
+  }
+  return weights;
+}
+
+/**
+ * Builds the upgrade order. Each round buys the rating with the best value
+ * per token, up to its next stopping point.
+ *
+ * Returns steps of { id, from, to, cost, guessed }.
+ */
+export function buildPlan(state) {
+  const available = ratingsFor(state);
+  const weights = ratingWeights(state, available);
+  const steps = [];
+  const ratings = {};
+  for (const id of Object.keys(available)) {
+    const entry = state[id];
+    if (toNumber(entry?.v) !== null && toNumber(entry?.cost) > 0) ratings[id] = entry.v;
+  }
+
+  for (let round = 0; round < MAX_ROUNDS && steps.length < MAX_STEPS; round += 1) {
+    let best = null;
+    let bestValue = 0;
+    for (const [id, rating] of Object.entries(ratings)) {
+      if (rating >= HIGHEST_TARGET) continue;
+      // Low ratings gain more from a point than high ones.
+      const need = Math.max(0.15, (85 - rating) / 35);
+      const value = (weights[id] * need) / priceAt(state[id], rating).cost;
+      if (value > bestValue) {
+        best = id;
+        bestValue = value;
+      }
+    }
+    if (!best) break;
+
+    const from = ratings[best];
+    const to = nextStop(from);
+    let cost = 0;
+    let guessed = false;
+    for (let rating = from; rating < to; rating += 1) {
+      const point = priceAt(state[best], rating);
+      cost += point.cost;
+      guessed ||= point.guessed;
+    }
+    ratings[best] = to;
+
+    const last = steps.at(-1);
+    if (last?.id === best) {
+      last.to = to;
+      last.cost += cost;
+      last.guessed ||= guessed;
+    } else {
+      steps.push({ id: best, from, to, cost, guessed });
+    }
+  }
+  return steps;
+}

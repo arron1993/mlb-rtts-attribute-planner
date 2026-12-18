@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RTTS upgrade planner</title>
+    <meta name="description" content="Enter your Road to the Show ratings, prices and stats, and see which upgrade to buy next.">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&amp;family=Public+Sans:wght@400;600;700&amp;display=swap">
+    <link rel="stylesheet" href="css/styles.css">
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="container columns">
+        <div>
+          <h1>RTTS upgrade planner</h1>
+          <p>For Road to the Show hitters, pitchers and two-way players in MLB The Show 26.</p>
+
+          <div class="role">
+            <label>Pitching
+              <select id="pitching"></select>
+            </label>
+            <label>Position
+              <select id="position"></select>
+            </label>
+          </div>
+          <p class="hint">Two-way player? Choose both.</p>
+
+          <h3 class="stats-title">Save for next</h3>
+          <ul class="next" id="next">
+            <li>Loading your ratings</li>
+          </ul>
+
+          <div id="stats">
+            <div id="batting-stats">
+              <h3 class="stats-title">Batting</h3>
+              <div class="stats">
+                <label>AVG
+                  <input id="avg" type="number" min="0" step="0.001" inputmode="decimal">
+                </label>
+                <label>OPS
+                  <input id="ops" type="number" min="0" step="0.001" inputmode="decimal">
+                </label>
+                <label>AVG vs. L
+                  <input id="al" type="number" min="0" step="0.001" inputmode="decimal">
+                </label>
+                <label>AVG vs. R
+                  <input id="ar" type="number" min="0" step="0.001" inputmode="decimal">
+                </label>
+                <label>At-bats
+                  <input id="ab" type="number" min="0" step="1" inputmode="numeric">
+                </label>
+                <label>Strikeouts
+                  <input id="so" type="number" min="0" step="1" inputmode="numeric">
+                </label>
+              </div>
+            </div>
+            <div id="pitching-stats">
+              <h3 class="stats-title">Pitching</h3>
+              <div class="stats">
+                <label>ERA
+                  <input id="era" type="number" min="0" step="0.01" inputmode="decimal">
+                </label>
+                <label>Innings
+                  <input id="ip" type="number" min="0" step="0.1" inputmode="decimal">
+                </label>
+                <label>Walks
+                  <input id="bba" type="number" min="0" step="1" inputmode="numeric">
+                </label>
+                <label>Hits
+                  <input id="ha" type="number" min="0" step="1" inputmode="numeric">
+                </label>
+              </div>
+            </div>
+            <p id="rates"></p>
+            <p class="hint">Leave any stat blank and it changes nothing. Enter innings as your game shows them, so 12.1 is 12 and a third.</p>
+          </div>
+        </div>
+
+        <svg class="infield" viewBox="0 0 400 350" role="img" aria-label="Infield with your next three upgrades on the bases">
+          <path d="M200 345 10 155Q200-65 390 155Z" fill="#b4532a"/>
+          <path d="M200 290 85 175 200 60 315 175Z" fill="#2f7a50"/>
+          <path d="M200 305 385 120M200 305 15 120" stroke="#fff" stroke-width="3"/>
+          <circle cx="200" cy="178" r="22" fill="#b4532a"/>
+          <path d="M190 176h20v5h-20z" fill="#fff"/>
+          <path d="m315 161 14 14-14 14-14-14zM200 46l14 14-14 14-14-14zM85 161l14 14-14 14-14-14zM188 288h24v10l-12 12-12-12z" fill="#fff"/>
+          <text id="base-1" x="262" y="180"></text>
+          <text id="base-2" x="200" y="98"></text>
+          <text id="base-3" x="138" y="180"></text>
+        </svg>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="planner">
+        <section>
+          <h2>Your plan</h2>
+          <p id="plan-summary">Loading</p>
+          <p id="form"></p>
+          <ol class="plan" id="plan"></ol>
+        </section>
+
+        <section>
+          <h2>What's going wrong?</h2>
+          <p>Pick any that fit. The plan changes to match. Buttons your totals already answer are hidden.</p>
+          <div class="problems" id="problems"></div>
+          <div id="balance-section">
+            <label for="bal"><b id="balance-label">Hitting 60, pitching 40</b></label>
+            <input id="bal" type="range" min="20" max="80" step="5">
+          </div>
+        </section>
+
+        <section class="section" id="pitch-section">
+          <h2>Your pitches</h2>
+          <p>Pick up to five, starting with the one you throw most. The order decides how much each one counts.</p>
+          <div class="problems" id="pitches"></div>
+        </section>
+
+        <section class="section">
+          <h2>Your ratings and prices</h2>
+          <p>Copy these from your game. Anything without both a rating and a price stays out of the plan. Prices change when a rating reaches 49, 59, 69 and so on, so you'll be asked for a new one then. Leave out anything you never want to buy.</p>
+          <p class="status" id="status" role="status">Changes save by themselves in this browser.</p>
+          <div class="ratings" id="ratings"></div>
+          <div class="ratings" id="excluded-section">
+            <h3>Left out of your plan</h3>
+            <div class="problems" id="excluded"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="section">
+        <h2>Back up your player</h2>
+        <p>Your numbers stay in this browser and aren't sent anywhere. Use a backup to move them to another device. Loading one replaces what's here now.</p>
+        <div class="backup">
+          <button type="button" id="download">Download backup</button>
+          <label>Load backup
+            <input id="upload" type="file" accept=".json,application/json">
+          </label>
+        </div>
+        <p class="status" id="backup-status" role="status"></p>
+      </section>
+
+      <p class="section">The ranking weighs how often each rating matters, how low it is, what it costs and how your season is going (neutral is .260 AVG, .750 OPS and 4.00 ERA). Those weights are judgment calls, not game data. If anything here differs from your game, trust your screen. This is a fan-made tool, not affiliated with MLB or the makers of the game.</p>
+    </main>
+  </body>
+</html>

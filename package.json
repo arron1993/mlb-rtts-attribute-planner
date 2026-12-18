@@ -1,0 +1,11 @@
+{
+  "name": "mlb-rtts-attribute-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Upgrade planner for MLB The Show 26 Road to the Show",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000 --bind 127.0.0.1",
+    "test": "node --test tests/*.test.js"
+  }
+}
