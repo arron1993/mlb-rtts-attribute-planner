@@ -219,7 +219,7 @@ export function seasonTotals(me = {}) {
   }
   if (me.pitching === 'starter' && starts >= MIN_STARTS && innings > 0) {
     rates.perStart = innings / starts;
-    boost(['sta'], clamp(1 + (5.5 - rates.perStart) * 0.35, 0.7, 2.5));
+    boost(['sta'], clamp(1 + (5.5 - rates.perStart) * 0.6, 0.7, 2.5));
   }
   // At-bats stand in for games played. Neutral is about 10 errors in 600.
   if (errors !== null && atBats >= MIN_AT_BATS_FOR_ERRORS) {
@@ -252,10 +252,13 @@ function ratingWeights(state, ratings) {
 
   const weights = {};
   for (const [id, { weight, side, part }] of Object.entries(ratings)) {
-    let value = weight * (totals.boosts[id] ?? 1);
-    if (part === 'break') value *= totals.breakBoost;
-    if (side === 'hitting') value *= (hittingShare / 50) * form.hitting;
-    if (side === 'pitching') value *= (pitchingShare / 50) * form.pitching;
+    const boost = (totals.boosts[id] ?? 1) * (part === 'break' ? totals.breakBoost : 1);
+    let value = weight * boost;
+    // A good OPS or ERA lowers a whole side of the plan, but it shouldn't hide
+    // a weakness the stats show directly, such as short starts.
+    const adjust = (factor) => (boost > 1 ? Math.max(1, factor) : factor);
+    if (side === 'hitting') value *= (hittingShare / 50) * adjust(form.hitting);
+    if (side === 'pitching') value *= (pitchingShare / 50) * adjust(form.pitching);
 
     // The more specific averages replace the overall average when entered.
     const usesOverallAverage =

@@ -162,3 +162,11 @@ test('balance comes from the slider, then stats, then 60/40', () => {
   assert.equal(balanceOf({ me: { ...stats, ab: 10 } }), 60);
   assert.equal(balanceOf({ me: { ...stats, ab: 400, ip: 20, ha: 15 } }), 80);
 });
+
+test('a low ERA does not hide short starts', () => {
+  const ratings = { sta: { v: 50, cost: 4 }, ctl: { v: 50, cost: 7 } };
+  const me = { pitching: 'starter', era: 1.7, ip: 72.2 };
+  const first = (gs) => buildPlan({ ...ratings, me: { ...me, gs } })[0].id;
+  assert.equal(first(17), 'sta');
+  assert.equal(first(11), 'ctl');
+});
