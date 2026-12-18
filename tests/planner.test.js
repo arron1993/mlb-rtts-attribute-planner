@@ -6,6 +6,7 @@ import {
   buildPlan,
   nextStop,
   ratingsFor,
+  stepStart,
   fillMissingTotals,
   seasonTotals,
   toInnings,
@@ -234,4 +235,15 @@ test('backups keep tracked upgrades', () => {
   const bought = upgrade(TIRED, 'sta', 55);
   assert.deepEqual(readBackup(JSON.stringify(bought)).me.since, bought.me.since);
   assert.deepEqual(readBackup('{"me":{"since":{"sta":{"v":"x"},"junk":{"v":1}}}}').me.since, {});
+});
+
+test('a step keeps its place until it is finished', () => {
+  assert.deepEqual([49, 50, 54, 55, 58, 59].map(stepStart), [49, 49, 49, 55, 55, 59]);
+  const start = upgrade({ ...TIRED, ctl: { v: 50, cost: 5 } }, 'sta', 55);
+  const place = (state) => buildPlan(state).findIndex((step) => step.id === 'sta');
+  let state = start;
+  for (let v = 56; v <= 58; v += 1) {
+    state = upgrade(state, 'sta', v);
+    assert.equal(place(state), place(start), `at ${v}`);
+  }
 });

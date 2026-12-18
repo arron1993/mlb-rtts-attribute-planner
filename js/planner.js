@@ -97,6 +97,16 @@ export function availableRatings(state) {
   return ratings;
 }
 
+/**
+ * Where the current step began. Ratings are scored from here, so a step keeps
+ * its place in the plan until it's finished.
+ */
+export function stepStart(rating) {
+  const digit = rating % 10;
+  if (digit === 9) return rating;
+  return Math.max(0, digit < 5 ? rating - digit - 1 : rating - digit + 5);
+}
+
 export const isExcluded = (state, id) =>
   Array.isArray(state.me?.excluded) && state.me.excluded.includes(id);
 
@@ -401,7 +411,7 @@ export function buildPlan(state) {
     let bestValue = 0;
     for (const [id, rating] of Object.entries(ratings)) {
       if (rating >= HIGHEST_TARGET) continue;
-      const value = valueOf(id, rating) / priceAt(state[id], rating).cost;
+      const value = valueOf(id, stepStart(rating)) / priceAt(state[id], rating).cost;
       if (value > bestValue) {
         best = id;
         bestValue = value;
