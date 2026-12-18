@@ -1,8 +1,7 @@
 // Connects the page to the planner: draws it, and handles taps and typing.
 
-import { MAX_PITCHES, PITCHES, PITCHING_ROLES, POSITIONS, PROBLEMS, STATS } from './data.js';
+import { MAX_PITCHES, PITCHES, PITCHING_ROLES, POSITIONS, STATS } from './data.js';
 import {
-  activeProblems,
   availableRatings,
   balanceOf,
   buildPlan,
@@ -59,11 +58,6 @@ function update(id, entry) {
 
 const setRating = (id, rating) => update(id, withRating(state[id], rating));
 const setStat = (id, value) => update('me', { ...state.me, [id]: value });
-
-function toggleProblem(id) {
-  const active = activeProblems(state);
-  setStat('flags', active.includes(id) ? active.filter((x) => x !== id) : [...active, id]);
-}
 
 function togglePitch(id) {
   const chosen = chosenPitches(state);
@@ -152,16 +146,6 @@ function setUpRatings(ratings) {
   }
 }
 
-function setUpProblems() {
-  for (const [id, { label }] of Object.entries(PROBLEMS)) {
-    const button = element('button', label);
-    button.type = 'button';
-    button.id = `problem-${id}`;
-    button.addEventListener('click', () => toggleProblem(id));
-    $('problems').append(button);
-  }
-}
-
 function setUpRole() {
   const menus = [
     ['pitching', "I don't pitch", PITCHING_ROLES],
@@ -227,6 +211,8 @@ function renderRole() {
   $('batting-stats').hidden = !uses.bat;
   $('pitching-stats').hidden = !uses.pitch;
   $('pitch-section').hidden = !uses.pitch;
+  $('starts-stat').hidden = state.me?.pitching !== 'starter';
+  $('errors-stat').hidden = !uses.glove;
   $('balance-section').hidden = !twoWay;
 }
 
@@ -310,19 +296,21 @@ function renderPlan(plan, ratings) {
     : 'All the ratings that matter most are counted. Finish each step before the next.';
 }
 
+/** Says how the stats changed the plan, or nothing if none were entered. */
 function renderForm() {
   const { uses } = playerRole(state);
   const form = seasonForm(state.me);
-  const describe = (name, stat, factor) => {
-    if (toNumber(state.me?.[stat]) === null) return `add your ${stat.toUpperCase()} to adjust ${name}`;
-    const percent = Math.round((factor - 1) * 100);
-    if (percent > 0) return `${name} counts ${percent}% more`;
-    if (percent < 0) return `${name} counts ${-percent}% less`;
-    return `${name} is unchanged`;
-  };
   const notes = [];
-  if (uses.bat) notes.push(describe('hitting', 'ops', form.hitting));
-  if (uses.pitch) notes.push(describe('pitching', 'era', form.pitching));
+  const describe = (name, stat, factor) => {
+    if (toNumber(state.me?.[stat]) === null) return;
+    const percent = Math.round((factor - 1) * 100);
+    if (percent > 0) notes.push(`${name} counts ${percent}% more`);
+    else if (percent < 0) notes.push(`${name} counts ${-percent}% less`);
+    else notes.push(`${name} is unchanged`);
+  };
+  if (uses.bat) describe('hitting', 'ops', form.hitting);
+  if (uses.pitch) describe('pitching', 'era', form.pitching);
+  $('form').hidden = !notes.length;
   $('form').textContent = `From your stats: ${notes.join(', ')}.`;
 }
 
@@ -332,18 +320,21 @@ function renderTotals() {
   const notes = [];
   if (uses.pitch && rates.bb !== undefined) notes.push(`${rates.bb.toFixed(1)} walks per 9`);
   if (uses.pitch && rates.hit !== undefined) notes.push(`${rates.hit.toFixed(1)} hits per 9`);
+  if (uses.pitch && rates.perStart !== undefined) {
+    notes.push(`${rates.perStart.toFixed(1)} innings per start`);
+  }
   if (uses.bat && rates.k !== undefined) notes.push(`${Math.round(rates.k * 100)}% strikeouts`);
+  if (uses.bat && rates.onContact !== undefined) {
+    notes.push(`${rates.onContact.toFixed(3).replace(/^0/, '')} average when you don't strike out`);
+  }
+  if (uses.bat && uses.glove && rates.errors !== undefined) {
+    notes.push(`${Math.round(rates.errors)} errors per 600 at-bats`);
+  }
   if (uses.pitch && needsInnings) notes.push('pitching totals count from 10 innings');
   if (uses.bat && needsAtBats) notes.push('strikeouts count from 30 at-bats');
 
   const text = notes.join(', ');
   $('rates').textContent = text && `${text[0].toUpperCase()}${text.slice(1)}.`;
-
-  for (const [id, { use }] of Object.entries(PROBLEMS)) {
-    const button = $(`problem-${id}`);
-    button.hidden = !uses[use] || rates[id] !== undefined;
-    button.setAttribute('aria-pressed', activeProblems(state).includes(id));
-  }
 }
 
 function render() {
@@ -361,9 +352,11 @@ function render() {
   renderTotals();
 }
 
-setUpProblems();
 setUpRole();
 setUpPitches();
 setUpBackups();
 setUpStats();
 render();
+
+// Keep the optional stats folded away until someone has used them.
+$('stats').open = Object.keys(STATS).some((id) => id !== 'bal' && toNumber(state.me?.[id]) !== null);

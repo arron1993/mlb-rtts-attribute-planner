@@ -8,7 +8,6 @@ import {
   PITCHES,
   PITCHING_ROLES,
   POSITIONS,
-  PROBLEMS,
   RATINGS,
 } from './data.js';
 
@@ -17,6 +16,8 @@ const MAX_ROUNDS = 24;
 const HIGHEST_TARGET = 95;
 const MIN_INNINGS = 10;
 const MIN_AT_BATS = 30;
+const MIN_STARTS = 3;
+const MIN_AT_BATS_FOR_ERRORS = 100;
 const PRICE_RISE_GUESS = 1.4;
 
 /** Returns x if it is a usable number, otherwise null. */
@@ -59,13 +60,6 @@ export function playerRole(state) {
   };
 }
 
-/** The problem buttons the player has tapped, if they suit their role. */
-export function activeProblems(state) {
-  const { uses } = playerRole(state);
-  const flags = Array.isArray(state.me?.flags) ? state.me.flags : [];
-  return flags.filter((id) => uses[PROBLEMS[id]?.use]);
-}
-
 /** The player's pitches, most used first. */
 export const chosenPitches = (state) =>
   Array.isArray(state.me?.pitches)
@@ -82,12 +76,13 @@ export function availableRatings(state) {
   if (!pitches) return ratings;
 
   chosenPitches(state).forEach((pitch, order) => {
-    const { name, fast } = PITCHES[pitch];
-    const weights = fast ? PITCH_WEIGHTS.fast : PITCH_WEIGHTS.other;
+    const { name, short = name, fast } = PITCHES[pitch];
+    let weights = order === 0 ? PITCH_WEIGHTS.primary : PITCH_WEIGHTS.other;
+    if (fast) weights = PITCH_WEIGHTS.fast;
     for (const part of ['velocity', 'break']) {
       ratings[`${pitch}-${part}`] = {
         name: `${name} ${part}`,
-        short: `${name} ${part === 'velocity' ? 'velo' : 'brk'}`,
+        short: `${short} ${part === 'velocity' ? 'velo' : 'brk'}`,
         group: 'Pitches',
         weight: weights[part] * PITCH_ORDER_FACTORS[order],
         side: 'pitching',
@@ -169,6 +164,9 @@ export function seasonTotals(me = {}) {
   const strikeouts = toNumber(me.so);
   const avgLeft = toNumber(me.al);
   const avgRight = toNumber(me.ar);
+  const avgScoring = toNumber(me.risp);
+  const errors = toNumber(me.err);
+  const starts = toNumber(me.gs);
 
   const rates = {};
   const boosts = {};
@@ -177,7 +175,6 @@ export function seasonTotals(me = {}) {
     for (const id of ids) boosts[id] = (boosts[id] ?? 1) * factor;
   };
 
-  // Rate keys match PROBLEMS, so a known rate can replace its button.
   if (innings >= MIN_INNINGS && walks !== null) {
     rates.bb = (walks * 9) / innings;
     boost(['ctl'], clamp(1 + (rates.bb - 3.3) * 0.2, 0.7, 1.8));
@@ -191,7 +188,25 @@ export function seasonTotals(me = {}) {
     rates.k = strikeouts / atBats;
     boost(['cl', 'cr'], clamp(1 + (rates.k - 0.25) * 1.5, 0.8, 1.4));
     boost(['vis'], clamp(1 + (rates.k - 0.25) * 4, 0.7, 2));
+
+    // Few strikeouts but a low average means contact is being caught, which
+    // needs power. Neutral is .347: a .260 average with 25% strikeouts.
+    const average = toNumber(me.avg);
+    if (average !== null && strikeouts < atBats) {
+      rates.onContact = average / (1 - rates.k);
+      boost(['pl', 'pr'], clamp(1 + (0.347 - rates.onContact) * 3, 0.85, 1.4));
+    }
   }
+  if (me.pitching === 'starter' && starts >= MIN_STARTS && innings > 0) {
+    rates.perStart = innings / starts;
+    boost(['sta'], clamp(1 + (5.5 - rates.perStart) * 0.35, 0.7, 2.5));
+  }
+  // At-bats stand in for games played. Neutral is about 10 errors in 600.
+  if (errors !== null && atBats >= MIN_AT_BATS_FOR_ERRORS) {
+    rates.errors = (errors * 600) / atBats;
+    boost(['fld', 'rea', 'acc'], clamp(1 + (rates.errors / 10 - 1) * 0.5, 0.8, 2));
+  }
+  if (avgScoring !== null) boost(['clt'], clamp(1 + (0.26 - avgScoring) * 4, 0.7, 1.6));
   if (avgLeft !== null) boost(['cl', 'pl'], clamp(1 + (0.26 - avgLeft) * 4, 0.7, 1.5));
   if (avgRight !== null) boost(['cr', 'pr'], clamp(1 + (0.26 - avgRight) * 4, 0.7, 1.5));
 
@@ -201,6 +216,7 @@ export function seasonTotals(me = {}) {
     breakBoost,
     avgLeft,
     avgRight,
+    avgScoring,
     needsInnings: innings > 0 && innings < MIN_INNINGS,
     needsAtBats: atBats > 0 && atBats < MIN_AT_BATS,
   };
@@ -213,9 +229,6 @@ function ratingWeights(state, ratings) {
   const { twoWay } = playerRole(state);
   const hittingShare = twoWay ? balanceOf(state) : 60;
   const pitchingShare = twoWay ? 100 - balanceOf(state) : 60;
-  const problems = activeProblems(state).filter(
-    (id) => totals.rates[id] === undefined,
-  );
 
   const weights = {};
   for (const [id, { weight, side, part }] of Object.entries(ratings)) {
@@ -224,15 +237,14 @@ function ratingWeights(state, ratings) {
     if (side === 'hitting') value *= (hittingShare / 50) * form.hitting;
     if (side === 'pitching') value *= (pitchingShare / 50) * form.pitching;
 
-    // The left/right averages replace the overall average when entered.
+    // The more specific averages replace the overall average when entered.
     const usesOverallAverage =
-      id === 'clt' ||
+      (id === 'clt' && totals.avgScoring === null) ||
       (id === 'cl' && totals.avgLeft === null) ||
       (id === 'cr' && totals.avgRight === null);
     if (usesOverallAverage) value *= form.contact;
     if (id === 'pl' || id === 'pr') value *= form.power;
 
-    for (const problem of problems) value *= PROBLEMS[problem].boosts[id] ?? 1;
     weights[id] = value;
   }
   return weights;

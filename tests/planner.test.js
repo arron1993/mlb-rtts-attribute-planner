@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import {
   buildPlan,
   nextStop,
-  playerRole,
   ratingsFor,
   seasonTotals,
   toInnings,
@@ -71,7 +70,8 @@ test('a hitter never gets pitching upgrades, and a pitcher never gets hitting', 
 test('adds ratings for chosen pitches, weighted by order', () => {
   const ratings = ratingsFor({ me: { pitching: 'starter', pitches: ['slider', 'curveball'] } });
   assert.ok(ratings['slider-break'].weight > ratings['curveball-break'].weight);
-  assert.equal(ratings['slider-velocity'].weight, 0);
+  assert.ok(ratings['slider-velocity'].weight > 0);
+  assert.ok(ratings['slider-velocity'].weight < ratings['slider-break'].weight);
   assert.equal(ratings['sinker-break'], undefined);
 });
 
@@ -81,10 +81,10 @@ test('works with nothing entered', () => {
 
 test('cleans bad backups', () => {
   assert.throws(() => readBackup('[]'));
-  const state = readBackup('{"cr":{"v":500,"cost":"x"},"junk":1,"me":{"flags":["nope"],"pitches":["slider"]}}');
+  const state = readBackup('{"cr":{"v":500,"cost":"x"},"junk":1,"me":{"pitches":["nope","slider"]}}');
   assert.deepEqual(state.cr, { v: 99, cost: null });
   assert.equal(state.junk, undefined);
-  assert.deepEqual(state.me, { flags: [], pitches: ['slider'], excluded: [] });
+  assert.deepEqual(state.me, { pitches: ['slider'], excluded: [] });
 });
 
 test('any rating can be left out', () => {
@@ -108,11 +108,11 @@ test('shows only the ratings a position has', () => {
   assert.deepEqual(ratingsFor({ me: {} }), {});
 });
 
-test('problem buttons from another role are ignored', () => {
-  const plain = buildPlan({ ...SAMPLE, me: { position: '2b' } });
-  const tapped = buildPlan({ ...SAMPLE, me: { position: '2b', flags: ['bb', 'tire'] } });
-  assert.deepEqual(plain, tapped);
-  assert.ok(playerRole({ me: TWO_WAY }).twoWay);
+test('low average with few strikeouts moves power up', () => {
+  const me = { position: '2b', ab: 100, so: 15 };
+  const caught = seasonTotals({ ...me, avg: 0.2 }).boosts.pr;
+  const falling = seasonTotals({ ...me, avg: 0.32 }).boosts.pr;
+  assert.ok(caught > 1 && falling < 1);
 });
 
 test('backups keep known roles and exclusions only', () => {
@@ -137,4 +137,18 @@ test('the same ratings give a different plan at each position', () => {
   assert.ok(order('rf').indexOf('arm') < order('rf').indexOf('spd'));
   assert.ok(order('c').slice(0, 3).includes('blk'));
   assert.notDeepEqual(order('cf'), order('1b'));
+});
+
+test('short starts, errors and a low average with RISP raise the matching ratings', () => {
+  const me = { ...TWO_WAY, ip: 40, gs: 10, ab: 300, err: 15, risp: 0.15 };
+  const { boosts } = seasonTotals(me);
+  for (const id of ['sta', 'fld', 'rea', 'acc', 'clt']) assert.ok(boosts[id] > 1, id);
+  assert.equal(seasonTotals({ ...me, pitching: 'reliever' }).boosts.sta, undefined);
+  assert.deepEqual(seasonTotals(TWO_WAY).boosts, {});
+});
+
+test('velocity counts for more on a slower pitch when it is the primary', () => {
+  const velocity = (pitches) =>
+    ratingsFor({ me: { pitching: 'starter', pitches } })['slider-velocity'].weight;
+  assert.ok(velocity(['slider', 'fourseam']) > 2 * velocity(['fourseam', 'slider']));
 });

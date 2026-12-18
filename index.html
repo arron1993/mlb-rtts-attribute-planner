@@ -31,7 +31,9 @@
             <li>Loading your ratings</li>
           </ul>
 
-          <div id="stats">
+          <details class="stats-box" id="stats">
+            <summary>Add your season stats (optional)</summary>
+            <p class="hint">You don't need these. The plan works from your ratings and prices alone. If you do want it to adjust to your season, fill in as many or as few as you like.</p>
             <div id="batting-stats">
               <h3 class="stats-title">Batting</h3>
               <div class="stats">
@@ -53,6 +55,12 @@
                 <label>Strikeouts
                   <input id="so" type="number" min="0" step="1" inputmode="numeric">
                 </label>
+                <label>With RISP
+                  <input id="risp" type="number" min="0" step="0.001" inputmode="decimal">
+                </label>
+                <label id="errors-stat">Errors
+                  <input id="err" type="number" min="0" step="1" inputmode="numeric">
+                </label>
               </div>
             </div>
             <div id="pitching-stats">
@@ -60,6 +68,9 @@
               <div class="stats">
                 <label>ERA
                   <input id="era" type="number" min="0" step="0.01" inputmode="decimal">
+                </label>
+                <label id="starts-stat">Starts
+                  <input id="gs" type="number" min="0" step="1" inputmode="numeric">
                 </label>
                 <label>Innings
                   <input id="ip" type="number" min="0" step="0.1" inputmode="decimal">
@@ -72,9 +83,9 @@
                 </label>
               </div>
             </div>
-            <p id="rates"></p>
-            <p class="hint">Leave any stat blank and it changes nothing. Enter innings as your game shows them, so 12.1 is 12 and a third.</p>
-          </div>
+            <p class="hint">RISP is your average with runners in scoring position. Enter innings as your game shows them, so 12.1 is 12 and a third.</p>
+            <p class="hint" id="rates"></p>
+          </details>
         </div>
 
         <svg class="infield" viewBox="0 0 400 350" role="img" aria-label="Infield with your next three upgrades on the bases">
@@ -100,20 +111,17 @@
           <ol class="plan" id="plan"></ol>
         </section>
 
-        <section>
-          <h2>What's going wrong?</h2>
-          <p>Pick any that fit. The plan changes to match. Buttons your totals already answer are hidden.</p>
-          <div class="problems" id="problems"></div>
-          <div id="balance-section">
-            <label for="bal"><b id="balance-label">Hitting 60, pitching 40</b></label>
-            <input id="bal" type="range" min="20" max="80" step="5">
-          </div>
+        <section id="balance-section">
+          <h2>Hitting or pitching?</h2>
+          <p>Slide toward the side you want to improve most. Your stats adjust it from there.</p>
+          <label for="bal"><b id="balance-label">Hitting 60, pitching 40</b></label>
+          <input id="bal" type="range" min="20" max="80" step="5">
         </section>
 
         <section class="section" id="pitch-section">
           <h2>Your pitches</h2>
           <p>Pick up to five, starting with the one you throw most. The order decides how much each one counts.</p>
-          <div class="problems" id="pitches"></div>
+          <div class="choices" id="pitches"></div>
         </section>
 
         <section class="section">
@@ -123,7 +131,7 @@
           <div class="ratings" id="ratings"></div>
           <div class="ratings" id="excluded-section">
             <h3>Left out of your plan</h3>
-            <div class="problems" id="excluded"></div>
+            <div class="choices" id="excluded"></div>
           </div>
         </section>
       </div>

@@ -69,8 +69,8 @@ export const RATINGS = {
 };
 
 /**
- * Pitches to choose from, in the game's order. Faster pitches gain most from velocity. For the
- * rest only break counts, because the speed gap from the fastball helps.
+ * Pitches to choose from, in the game's order. Fast pitches gain most from
+ * velocity. The rest gain most from break, and only a little from velocity.
  */
 export const PITCHES = {
   fourseam: { name: '4-seam fastball', short: '4-seam', fast: true },
@@ -97,7 +97,10 @@ export const PITCHES = {
 export const MAX_PITCHES = 5;
 export const PITCH_WEIGHTS = {
   fast: { velocity: 0.25, break: 0.08 },
-  other: { velocity: 0, break: 0.25 },
+  // A slower pitch thrown most often: speed matters more, as there's less of
+  // a fastball to play it off.
+  primary: { velocity: 0.12, break: 0.25 },
+  other: { velocity: 0.04, break: 0.25 },
 };
 /** Pitches thrown most matter most: first pick, second pick and so on. */
 export const PITCH_ORDER_FACTORS = [1, 0.8, 0.5, 0.25, 0.2];

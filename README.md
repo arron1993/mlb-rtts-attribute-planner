@@ -26,7 +26,7 @@ npm test
 | --- | --- |
 | `index.html` | The page |
 | `css/styles.css` | All styling |
-| `js/data.js` | Ratings, pitches, weights and problem buttons |
+| `js/data.js` | Ratings, pitches, positions and weights |
 | `js/planner.js` | Ranking logic, with no page code |
 | `js/storage.js` | Saving in the browser, and checking backup files |
 | `js/main.js` | Draws the page and handles input |

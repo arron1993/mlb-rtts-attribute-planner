@@ -186,6 +186,17 @@ option {
   font: 400 30px var(--display);
 }
 
+.stats-box {
+  margin-top: 22px;
+}
+
+.stats-box summary {
+  width: fit-content;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .stats-title {
   margin: 18px 0 0;
 }
@@ -245,18 +256,18 @@ option {
   font-size: 14px;
 }
 
-.problems {
+.choices {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 18px;
 }
 
-.problems button {
+.choices button {
   padding: 0 14px;
 }
 
-.problems [aria-pressed='true'] {
+.choices [aria-pressed='true'] {
   border-color: var(--grass);
   background: var(--grass);
   color: #fff;
