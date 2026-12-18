@@ -120,5 +120,5 @@ export const STATS = {
   ip: { max: 999 },
   bba: { max: 999, whole: true },
   ha: { max: 999, whole: true },
-  bal: { max: 80, whole: true, fallback: 60 },
+  bal: { max: 80, whole: true },
 };

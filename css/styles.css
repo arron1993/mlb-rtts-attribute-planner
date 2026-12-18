@@ -118,6 +118,10 @@ option {
   color: var(--ink);
 }
 
+.text-button {
+  padding: 0 14px;
+}
+
 /* ---------- Layout ---------- */
 
 .container {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  balanceOf,
   buildPlan,
   nextStop,
   ratingsFor,
@@ -151,4 +152,13 @@ test('velocity counts for more on a slower pitch when it is the primary', () => 
   const velocity = (pitches) =>
     ratingsFor({ me: { pitching: 'starter', pitches } })['slider-velocity'].weight;
   assert.ok(velocity(['slider', 'fourseam']) > 2 * velocity(['fourseam', 'slider']));
+});
+
+test('balance comes from the slider, then stats, then 60/40', () => {
+  const stats = { ...TWO_WAY, ab: 350, ip: 70, ha: 60, bba: 10 };
+  assert.equal(balanceOf({ me: TWO_WAY }), 60);
+  assert.equal(balanceOf({ me: stats }), 55);
+  assert.equal(balanceOf({ me: { ...stats, bal: 75 } }), 75);
+  assert.equal(balanceOf({ me: { ...stats, ab: 10 } }), 60);
+  assert.equal(balanceOf({ me: { ...stats, ab: 400, ip: 20, ha: 15 } }), 80);
 });

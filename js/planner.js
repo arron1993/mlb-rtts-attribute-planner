@@ -18,6 +18,7 @@ const MIN_INNINGS = 10;
 const MIN_AT_BATS = 30;
 const MIN_STARTS = 3;
 const MIN_AT_BATS_FOR_ERRORS = 100;
+const DEFAULT_BALANCE = 60;
 const PRICE_RISE_GUESS = 1.4;
 
 /** Returns x if it is a usable number, otherwise null. */
@@ -100,8 +101,27 @@ export const isExcluded = (state, id) =>
 export const ratingsFor = (state) =>
   Object.fromEntries(Object.entries(availableRatings(state)).filter(([id]) => !isExcluded(state, id)));
 
-/** Share of a two-way plan for hitting, from 20 to 80. The rest is pitching. */
-export const balanceOf = (state) => clamp(toNumber(state.me?.bal) ?? 60, 20, 80);
+/**
+ * Hitting share worked out from at-bats against batters faced, to the nearest
+ * 5. Returns null until there are enough of both.
+ */
+export function balanceFromStats(me = {}) {
+  const atBats = toNumber(me.ab);
+  const hits = toNumber(me.ha);
+  const innings = toInnings(toNumber(me.ip));
+  if (atBats < MIN_AT_BATS || innings < MIN_INNINGS || hits === null) return null;
+
+  const battersFaced = innings * 3 + hits + (toNumber(me.bba) ?? 0);
+  const share = (100 * atBats) / (atBats + battersFaced);
+  return clamp(Math.round(share / 5) * 5, 20, 80);
+}
+
+/**
+ * Share of a two-way plan for hitting, from 20 to 80. The rest is pitching.
+ * The player's own choice wins, then their stats, then the default.
+ */
+export const balanceOf = (state) =>
+  clamp(toNumber(state.me?.bal) ?? balanceFromStats(state.me) ?? DEFAULT_BALANCE, 20, 80);
 
 /** Price of the next point at a given rating, guessing if the band is new. */
 function priceAt(entry, rating) {
@@ -227,8 +247,8 @@ function ratingWeights(state, ratings) {
   const form = seasonForm(state.me);
   const totals = seasonTotals(state.me);
   const { twoWay } = playerRole(state);
-  const hittingShare = twoWay ? balanceOf(state) : 60;
-  const pitchingShare = twoWay ? 100 - balanceOf(state) : 60;
+  const hittingShare = twoWay ? balanceOf(state) : DEFAULT_BALANCE;
+  const pitchingShare = twoWay ? 100 - balanceOf(state) : DEFAULT_BALANCE;
 
   const weights = {};
   for (const [id, { weight, side, part }] of Object.entries(ratings)) {

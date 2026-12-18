@@ -3,6 +3,7 @@
 import { MAX_PITCHES, PITCHES, PITCHING_ROLES, POSITIONS, STATS } from './data.js';
 import {
   availableRatings,
+  balanceFromStats,
   balanceOf,
   buildPlan,
   chosenPitches,
@@ -174,6 +175,10 @@ function setUpBackups() {
 }
 
 function setUpStats() {
+  $('balance-reset').addEventListener('click', () => {
+    setStat('bal', null);
+    $('bal').focus();
+  });
   for (const [id, options] of Object.entries(STATS)) {
     $(id).addEventListener('change', (event) => setStat(id, readNumber(event.target, options)));
   }
@@ -182,12 +187,19 @@ function setUpStats() {
 // ---------- Drawing ----------
 
 function renderStats() {
-  for (const [id, { decimals, fallback = null }] of Object.entries(STATS)) {
-    const value = toNumber(state.me?.[id]) ?? fallback;
+  for (const [id, { decimals }] of Object.entries(STATS)) {
+    const value = toNumber(state.me?.[id]);
     fill(id, value !== null && decimals ? value.toFixed(decimals) : value);
   }
   const balance = balanceOf(state);
+  const suggested = balanceFromStats(state.me);
+  const chosen = toNumber(state.me?.bal) !== null;
+  fill('bal', balance);
   $('balance-label').textContent = `Hitting ${balance}, pitching ${100 - balance}`;
+  $('balance-source').textContent =
+    !chosen && suggested !== null ? 'Worked out from how much you hit and pitch.' : '';
+  $('balance-reset').hidden = !chosen || suggested === null;
+  $('balance-reset').textContent = `Use my stats (${suggested}/${100 - suggested})`;
 }
 
 function renderPitches() {
