@@ -13,6 +13,7 @@ import {
   POSITIONS,
   RATINGS,
   RUNNING_TOTALS,
+  STATS,
   WAIT_FOR,
 } from './data.js';
 
@@ -323,6 +324,25 @@ export function trackUpgrade(state, id, rating) {
     delete since[id];
   }
   return since;
+}
+
+/**
+ * Clears the season's stats for a new one. The hitting/pitching balance is a
+ * choice, so it stays. Upgrades still waiting count from zero.
+ */
+export function newSeason(me = {}) {
+  const fresh = { ...me };
+  for (const stat of Object.keys(STATS)) if (stat !== 'bal') delete fresh[stat];
+  if (me.since) {
+    fresh.since = Object.fromEntries(
+      Object.entries(me.since).map(([id, saved]) => {
+        const zeroed = { ...saved };
+        for (const stat of RUNNING_TOTALS) zeroed[stat] = 0;
+        return [id, zeroed];
+      }),
+    );
+  }
+  return fresh;
 }
 
 /** Adds a total to upgrades made before it was first entered. */

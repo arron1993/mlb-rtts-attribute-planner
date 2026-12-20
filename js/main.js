@@ -8,6 +8,7 @@ import {
   buildPlan,
   chosenPitches,
   fillMissingTotals,
+  newSeason,
   isExcluded,
   playerRole,
   ratingsFor,
@@ -184,7 +185,18 @@ function setUpBackups() {
   $('upload').addEventListener('change', loadBackup);
 }
 
+function startNewSeason() {
+  const ok = window.confirm(
+    'Clear your season stats for a new season? Ratings, prices and pitches stay. You may want to download a backup first.',
+  );
+  if (!ok) return;
+  state.me = newSeason(state.me);
+  save();
+  $('season-status').textContent = 'Stats cleared for the new season.';
+}
+
 function setUpStats() {
+  $('new-season').addEventListener('click', startNewSeason);
   $('balance-reset').addEventListener('click', () => {
     setStat('bal', null);
     $('bal').focus();

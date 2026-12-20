@@ -8,6 +8,7 @@ import {
   ratingsFor,
   stepStart,
   fillMissingTotals,
+  newSeason,
   seasonTotals,
   toInnings,
   trackUpgrade,
@@ -264,4 +265,17 @@ test('fielding upgrades wait for innings in the field', () => {
   const bought = upgrade(state, 'fld', 52);
   assert.deepEqual(waitingUpgrades(bought), [{ id: 'fld', left: 150, unit: 'inning in the field' }]);
   assert.deepEqual(waitingUpgrades({ ...bought, me: { ...bought.me, fin: 350.1 } }), []);
+});
+
+test('a new season clears stats but keeps choices, and waits from zero', () => {
+  const bought = upgrade(TIRED, 'sta', 55);
+  const me = newSeason({ ...bought.me, bal: 70, avg: 0.25, fin: 300 });
+  assert.equal(me.ip, undefined);
+  assert.equal(me.avg, undefined);
+  assert.equal(me.bal, 70);
+  assert.equal(me.pitching, 'starter');
+  assert.equal(me.since.sta.v, 50);
+  assert.equal(me.since.sta.gs, 0);
+  const next = { ...bought, me: { ...me, ip: 12, gs: 3 } };
+  assert.deepEqual(waitingUpgrades(next), [{ id: 'sta', left: 2, unit: 'start' }]);
 });
