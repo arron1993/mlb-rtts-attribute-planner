@@ -279,3 +279,11 @@ test('a new season clears stats but keeps choices, and waits from zero', () => {
   const next = { ...bought, me: { ...me, ip: 12, gs: 3 } };
   assert.deepEqual(waitingUpgrades(next), [{ id: 'sta', left: 2, unit: 'start' }]);
 });
+
+test('strikeouts as a pitcher move K/9, and R and L are split about evenly', () => {
+  const k9 = (pso) => seasonTotals({ ip: 90, pso }).boosts.k9;
+  assert.ok(k9(50) > 1.2); // 5 per 9
+  assert.ok(k9(110) < 0.9); // 11 per 9
+  assert.equal(seasonTotals({ ip: 90 }).boosts.k9, undefined);
+  assert.equal(seasonTotals({ ip: 90, pso: 50 }).boosts.k9l, k9(50));
+});

@@ -39,6 +39,8 @@ export const FIELDING_NORMS = {
 /** Used when someone pitches and doesn't play another position. */
 export const PITCHER_ONLY_BOOSTS = { fld: 0.3, rea: 0.3, arm: 0.3, acc: 0.3 };
 
+// Pitchers face right-handed hitters a little over half the time, so the R
+// and L versions of H/9 and K/9 are split about 55/45.
 /**
  * Every rating except pitches, in the order the game lists them.
  *
@@ -50,10 +52,10 @@ export const PITCHER_ONLY_BOOSTS = { fld: 0.3, rea: 0.3, arm: 0.3, acc: 0.3 };
  *         catcher who doesn't pitch)
  */
 export const RATINGS = {
-  h9: { name: 'H/9 R', short: 'H/9 R', group: 'Stuff', weight: 0.3, side: 'pitching', use: 'pitch' },
-  h9l: { name: 'H/9 L', short: 'H/9 L', group: 'Stuff', weight: 0.15, side: 'pitching', use: 'pitch' },
-  k9: { name: 'K/9 R', short: 'K/9 R', group: 'Stuff', weight: 0.23, side: 'pitching', use: 'pitch' },
-  k9l: { name: 'K/9 L', short: 'K/9 L', group: 'Stuff', weight: 0.12, side: 'pitching', use: 'pitch' },
+  h9: { name: 'H/9 R', short: 'H/9 R', group: 'Stuff', weight: 0.25, side: 'pitching', use: 'pitch' },
+  h9l: { name: 'H/9 L', short: 'H/9 L', group: 'Stuff', weight: 0.2, side: 'pitching', use: 'pitch' },
+  k9: { name: 'K/9 R', short: 'K/9 R', group: 'Stuff', weight: 0.19, side: 'pitching', use: 'pitch' },
+  k9l: { name: 'K/9 L', short: 'K/9 L', group: 'Stuff', weight: 0.16, side: 'pitching', use: 'pitch' },
   hr9: { name: 'HR/9', short: 'HR/9', group: 'Stuff', weight: 0.05, side: 'pitching', use: 'pitch', hint: 'simulated games only' },
   pcl: { name: 'Pitching clutch', short: 'P clutch', group: 'Stuff', weight: 0.15, side: 'pitching', use: 'pitch' },
 
@@ -140,11 +142,12 @@ export const STATS = {
   ip: { max: 999 },
   bba: { max: 999, whole: true },
   ha: { max: 999, whole: true },
+  pso: { max: 999, whole: true },
   bal: { max: 80, whole: true },
 };
 
 /** Stats that only go up, so games since an upgrade can be worked out. */
-export const RUNNING_TOTALS = ['ab', 'so', 'gs', 'ip', 'bba', 'ha', 'fin', 'po', 'ast', 'err'];
+export const RUNNING_TOTALS = ['ab', 'so', 'gs', 'ip', 'bba', 'ha', 'pso', 'fin', 'po', 'ast', 'err'];
 
 /** Totals in baseball innings, where 12.1 means 12 and a third. */
 export const INNING_TOTALS = ['ip', 'fin'];

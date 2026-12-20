@@ -363,6 +363,9 @@ function renderTotals() {
   const notes = [];
   if (uses.pitch && rates.bb !== undefined) notes.push(`${rates.bb.toFixed(1)} walks per 9`);
   if (uses.pitch && rates.hit !== undefined) notes.push(`${rates.hit.toFixed(1)} hits per 9`);
+  if (uses.pitch && rates.pitcherK !== undefined) {
+    notes.push(`${rates.pitcherK.toFixed(1)} strikeouts per 9`);
+  }
   if (uses.pitch && rates.perStart !== undefined) {
     notes.push(`${rates.perStart.toFixed(1)} innings per start`);
   }

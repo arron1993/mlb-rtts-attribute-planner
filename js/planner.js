@@ -197,6 +197,7 @@ export function seasonTotals(me = {}) {
   const atBats = toNumber(me.ab);
   const walks = toNumber(me.bba);
   const hits = toNumber(me.ha);
+  const pitcherStrikeouts = toNumber(me.pso);
   const strikeouts = toNumber(me.so);
   const avgLeft = toNumber(me.al);
   const avgRight = toNumber(me.ar);
@@ -223,6 +224,10 @@ export function seasonTotals(me = {}) {
     rates.hit = (hits * 9) / innings;
     boost(['h9', 'h9l'], clamp(1 + (rates.hit - 8.5) * 0.1, 0.7, 1.7));
     breakBoost = clamp(1 + (rates.hit - 8.5) * 0.05, 0.85, 1.35);
+  }
+  if (innings >= MIN_INNINGS && pitcherStrikeouts !== null) {
+    rates.pitcherK = (pitcherStrikeouts * 9) / innings;
+    boost(['k9', 'k9l'], clamp(1 + (8.5 - rates.pitcherK) * 0.1, 0.7, 1.7));
   }
   if (atBats >= MIN_AT_BATS && strikeouts !== null) {
     rates.k = strikeouts / atBats;
