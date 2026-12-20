@@ -67,7 +67,7 @@ function setRating(id, rating) {
 }
 
 function setStat(id, value) {
-  const since = fillMissingTotals(state.me?.since, id, value);
+  const since = fillMissingTotals(state.me?.since, id);
   update('me', { ...state.me, since, [id]: value });
 }
 

@@ -21,14 +21,14 @@ export const POSITIONS = {
 };
 
 /**
- * Typical fielding by position, from recent MLB seasons: plays made per nine
+ * Typical fielding by position, from recent MLB seasons, checked against the game where possible: plays made per nine
  * innings (range factor) and fielding percentage. Catchers' range factor is
  * mostly strikeouts, so it isn't used for them.
  */
 export const FIELDING_NORMS = {
   c: { range: null, fielding: 0.992 },
   '1b': { range: 8.8, fielding: 0.993 },
-  '2b': { range: 4.6, fielding: 0.984 },
+  '2b': { range: 4.3, fielding: 0.984 }, // matches second basemen in MLB The Show 26
   '3b': { range: 2.6, fielding: 0.96 },
   ss: { range: 4.1, fielding: 0.972 },
   lf: { range: 1.8, fielding: 0.985 },
@@ -75,7 +75,7 @@ export const RATINGS = {
 
   spd: { name: 'Speed', short: 'Speed', group: 'Speed', weight: 0.1, side: 'other', use: 'bat' },
   stl: { name: 'Stealing', short: 'Stealing', group: 'Speed', weight: 0.05, side: 'other', use: 'bat' },
-  agg: { name: 'BR aggressiveness', short: 'BR aggr.', group: 'Speed', weight: 0.02, side: 'other', use: 'bat' },
+  agg: { name: 'BR aggressiveness', short: 'BR aggr.', group: 'Speed', weight: 0.02, side: 'other', use: 'bat', hint: 'probably simulated games only' },
 
   ctl: { name: 'Control', short: 'Control', group: 'Other', weight: 0.5, side: 'pitching', use: 'pitch' },
   sta: { name: 'Stamina', short: 'Stamina', group: 'Other', weight: 0.25, side: 'pitching', use: 'pitch' },

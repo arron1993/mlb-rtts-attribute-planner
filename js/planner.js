@@ -216,7 +216,8 @@ export function seasonTotals(me = {}) {
 
   if (innings >= MIN_INNINGS && walks !== null) {
     rates.bb = (walks * 9) / innings;
-    boost(['ctl'], clamp(1 + (rates.bb - 3.3) * 0.2, 0.7, 1.8));
+    // Control still helps hit spots, so even no walks keeps some of its weight.
+    boost(['ctl'], clamp(1 + (rates.bb - 3.3) * 0.2, 0.4, 1.8));
   }
   if (innings >= MIN_INNINGS && hits !== null) {
     rates.hit = (hits * 9) / innings;
@@ -345,11 +346,14 @@ export function newSeason(me = {}) {
   return fresh;
 }
 
-/** Adds a total to upgrades made before it was first entered. */
-export function fillMissingTotals(since = {}, stat, value) {
+/**
+ * Adds a total to upgrades made before it was first entered. Where it stood at
+ * the upgrade isn't known, so the whole season counts.
+ */
+export function fillMissingTotals(since = {}, stat) {
   if (!RUNNING_TOTALS.includes(stat)) return since;
   return Object.fromEntries(
-    Object.entries(since).map(([id, saved]) => [id, { ...saved, [stat]: saved[stat] ?? value }]),
+    Object.entries(since).map(([id, saved]) => [id, { ...saved, [stat]: saved[stat] ?? 0 }]),
   );
 }
 

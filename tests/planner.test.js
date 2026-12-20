@@ -228,8 +228,8 @@ test('a new season counts every game as new', () => {
 test('undoing an upgrade forgets it, and late totals are filled in', () => {
   const bought = upgrade(TIRED, 'sta', 51);
   assert.equal(upgrade(bought, 'sta', 50).me.since.sta, undefined);
-  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: null } }, 'bba', 9).ctl.bba, 9);
-  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: 3 } }, 'bba', 9).ctl.bba, 3);
+  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: null } }, 'bba').ctl.bba, 0);
+  assert.equal(fillMissingTotals({ ctl: { v: 50, bba: 3 } }, 'bba').ctl.bba, 3);
 });
 
 test('backups keep tracked upgrades', () => {
@@ -250,7 +250,7 @@ test('a step keeps its place until it is finished', () => {
 });
 
 test('fielding is judged against the position, from 150 innings', () => {
-  const me = { fin: 300, po: 50, ast: 104, err: 3 }; // 4.6 plays a game, .981
+  const me = { fin: 300, po: 50, ast: 93, err: 3 }; // 4.3 plays a game, .979
   const at = (position, extra = {}) => seasonTotals({ ...me, ...extra, position });
   assert.ok(Math.abs(at('2b').boosts.rea - 1) < 0.05);
   assert.ok(at('3b').boosts.rea < 1); // the same plays are a lot at third
