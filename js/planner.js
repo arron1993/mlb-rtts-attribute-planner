@@ -2,6 +2,8 @@
 
 import {
   FADE_POINTS,
+  FIELDING_NORMS,
+  INNING_TOTALS,
   MAX_PITCHES,
   PITCH_ORDER_FACTORS,
   PITCH_WEIGHTS,
@@ -20,7 +22,7 @@ const HIGHEST_TARGET = 95;
 const MIN_INNINGS = 10;
 const MIN_AT_BATS = 30;
 const MIN_STARTS = 3;
-const MIN_AT_BATS_FOR_ERRORS = 100;
+const MIN_FIELD_INNINGS = 150;
 const DEFAULT_BALANCE = 60;
 const PRICE_RISE_GUESS = 1.4;
 
@@ -199,6 +201,9 @@ export function seasonTotals(me = {}) {
   const avgRight = toNumber(me.ar);
   const avgScoring = toNumber(me.risp);
   const errors = toNumber(me.err);
+  const fieldInnings = toInnings(toNumber(me.fin));
+  const plays = (toNumber(me.po) ?? 0) + (toNumber(me.ast) ?? 0);
+  const norms = FIELDING_NORMS[me.position];
   const starts = toNumber(me.gs);
 
   const rates = {};
@@ -234,10 +239,18 @@ export function seasonTotals(me = {}) {
     rates.perStart = innings / starts;
     boost(['sta'], clamp(1 + (5.5 - rates.perStart) * 0.6, 0.7, 2.5));
   }
-  // At-bats stand in for games played. Neutral is about 10 errors in 600.
-  if (errors !== null && atBats >= MIN_AT_BATS_FOR_ERRORS) {
-    rates.errors = (errors * 600) / atBats;
-    boost(['fld', 'rea', 'acc'], clamp(1 + (rates.errors / 10 - 1) * 0.5, 0.8, 2));
+  // Fielding is judged against what's typical at the player's position.
+  const enoughFielding = norms && fieldInnings >= MIN_FIELD_INNINGS;
+  if (enoughFielding && norms.range && (me.po != null || me.ast != null)) {
+    rates.range = (plays * 9) / fieldInnings;
+    const short = 1 - rates.range / norms.range;
+    boost(['rea'], clamp(1 + short * 2, 0.8, 1.8));
+    boost(['spd'], clamp(1 + short, 0.9, 1.4));
+  }
+  if (enoughFielding && errors !== null && plays + errors > 0) {
+    rates.fielding = plays / (plays + errors);
+    const errorRatio = (1 - rates.fielding) / (1 - norms.fielding);
+    boost(['fld', 'acc'], clamp(1 + (errorRatio - 1) * 0.4, 0.8, 2));
   }
   if (avgScoring !== null) boost(['clt'], clamp(1 + (0.26 - avgScoring) * 4, 0.7, 1.6));
   if (avgLeft !== null) boost(['cl', 'pl'], clamp(1 + (0.26 - avgLeft) * 4, 0.7, 1.5));
@@ -252,6 +265,7 @@ export function seasonTotals(me = {}) {
     avgScoring,
     needsInnings: innings > 0 && innings < MIN_INNINGS,
     needsAtBats: atBats > 0 && atBats < MIN_AT_BATS,
+    needsFielding: Boolean(norms) && fieldInnings > 0 && fieldInnings < MIN_FIELD_INNINGS,
   };
 }
 
@@ -273,18 +287,21 @@ function statsSince(me, saved) {
     const now = toNumber(me[stat]);
     const before = toNumber(saved[stat]);
     if (now === null || before === null) recent[stat] = null;
-    else recent[stat] = stat === 'ip' ? fromOuts(toOuts(now) - toOuts(before)) : now - before;
+    else if (INNING_TOTALS.includes(stat)) recent[stat] = fromOuts(toOuts(now) - toOuts(before));
+    else recent[stat] = now - before;
   }
   return recent;
 }
 
 /** How far a rating is through its wait after an upgrade, or null if none. */
-function upgradeProgress(me, id, side) {
+function upgradeProgress(me, id, { side, group } = {}) {
   const saved = me?.since?.[id];
   if (!saved) return null;
-  const { stat, amount, unit } = WAIT_FOR[id] ?? WAIT_FOR[side] ?? WAIT_FOR.other;
+  const { stat, amount, unit } = WAIT_FOR[id] ?? WAIT_FOR[group] ?? WAIT_FOR[side] ?? WAIT_FOR.other;
   const recent = statsSince(me, saved);
-  const played = stat === 'ip' ? toInnings(toNumber(recent.ip)) : (toNumber(recent[stat]) ?? 0);
+  const played = INNING_TOTALS.includes(stat)
+    ? toInnings(toNumber(recent[stat]))
+    : (toNumber(recent[stat]) ?? 0);
   return { saved, recent, unit, left: Math.max(0, Math.ceil(amount - played)) };
 }
 
@@ -298,8 +315,7 @@ export function trackUpgrade(state, id, rating) {
   if (old === null || rating === null) {
     delete since[id];
   } else if (rating > old) {
-    const side = availableRatings(state)[id]?.side;
-    const progress = upgradeProgress(state.me, id, side);
+    const progress = upgradeProgress(state.me, id, availableRatings(state)[id]);
     const v = progress && progress.left > 0 ? progress.saved.v : old;
     since[id] = { v };
     for (const stat of RUNNING_TOTALS) since[id][stat] = toNumber(state.me?.[stat]);
@@ -348,8 +364,9 @@ function pointValues(state, ratings) {
   const pitchingShare = twoWay ? 100 - balanceOf(state) : DEFAULT_BALANCE;
 
   const details = {};
-  for (const [id, { side, part }] of Object.entries(ratings)) {
-    const progress = upgradeProgress(me, id, side);
+  for (const [id, rating] of Object.entries(ratings)) {
+    const { side, part } = rating;
+    const progress = upgradeProgress(me, id, rating);
     const waiting = progress !== null && progress.left > 0;
     // Power is judged on AVG, which can't be split into old and new games.
     const useRecent = progress !== null && !waiting && id !== 'pl' && id !== 'pr';
@@ -381,8 +398,9 @@ function pointValues(state, ratings) {
 /** Upgrades still waiting for enough games: [{ id, left, unit }]. */
 export function waitingUpgrades(state) {
   const waiting = [];
-  for (const [id, { side, part }] of Object.entries(ratingsFor(state))) {
-    const progress = upgradeProgress(state.me, id, side);
+  for (const [id, rating] of Object.entries(ratingsFor(state))) {
+    const { side, part } = rating;
+    const progress = upgradeProgress(state.me, id, rating);
     if (progress && progress.left > 0 && statBoost(state.me, id, part) > 1.05) {
       waiting.push({ id, left: progress.left, unit: progress.unit });
     }

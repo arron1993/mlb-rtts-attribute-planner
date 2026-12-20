@@ -1,6 +1,6 @@
 // Connects the page to the planner: draws it, and handles taps and typing.
 
-import { MAX_PITCHES, PITCHES, PITCHING_ROLES, POSITIONS, STATS } from './data.js';
+import { FIELDING_NORMS, MAX_PITCHES, PITCHES, PITCHING_ROLES, POSITIONS, STATS } from './data.js';
 import {
   availableRatings,
   balanceFromStats,
@@ -234,7 +234,7 @@ function renderRole() {
   $('pitching-stats').hidden = !uses.pitch;
   $('pitch-section').hidden = !uses.pitch;
   $('starts-stat').hidden = state.me?.pitching !== 'starter';
-  $('errors-stat').hidden = !uses.glove;
+  $('fielding-stats').hidden = !(uses.bat && uses.glove);
   $('balance-section').hidden = !twoWay;
 }
 
@@ -346,7 +346,7 @@ function renderWaiting(ratings) {
 }
 
 function renderTotals() {
-  const { rates, needsInnings, needsAtBats } = seasonTotals(state.me);
+  const { rates, needsInnings, needsAtBats, needsFielding } = seasonTotals(state.me);
   const { uses } = playerRole(state);
   const notes = [];
   if (uses.pitch && rates.bb !== undefined) notes.push(`${rates.bb.toFixed(1)} walks per 9`);
@@ -358,9 +358,15 @@ function renderTotals() {
   if (uses.bat && rates.onContact !== undefined) {
     notes.push(`${rates.onContact.toFixed(3).replace(/^0/, '')} average when you don't strike out`);
   }
-  if (uses.bat && uses.glove && rates.errors !== undefined) {
-    notes.push(`${Math.round(rates.errors)} errors per 600 at-bats`);
+  const norms = FIELDING_NORMS[state.me?.position];
+  if (rates.range !== undefined) {
+    notes.push(`range factor ${rates.range.toFixed(2)} (about ${norms.range} is typical)`);
   }
+  if (rates.fielding !== undefined) {
+    const shown = (x) => x.toFixed(3).replace(/^0/, '');
+    notes.push(`fielding ${shown(rates.fielding)} (about ${shown(norms.fielding)} is typical)`);
+  }
+  if (needsFielding) notes.push('fielding counts from 150 innings in the field');
   if (uses.pitch && needsInnings) notes.push('pitching totals count from 10 innings');
   if (uses.bat && needsAtBats) notes.push('strikeouts count from 30 at-bats');
 

@@ -10,13 +10,30 @@ export const PITCHING_ROLES = {
 export const POSITIONS = {
   c: { name: 'Catcher', boosts: { fld: 1.2, arm: 1.5, acc: 2, spd: 0.5, stl: 0.5 } },
   '1b': { name: 'First base', boosts: { fld: 0.8, rea: 0.8, arm: 0.3, acc: 0.5, spd: 0.5 } },
-  '2b': { name: 'Second base', boosts: {} },
+  // Arm strength matters at second for turning double plays.
+  '2b': { name: 'Second base', boosts: { arm: 2.5 } },
   '3b': { name: 'Third base', boosts: { rea: 1.5, arm: 3.6, acc: 2, spd: 0.8 } },
   ss: { name: 'Shortstop', boosts: { fld: 1.5, rea: 1.5, arm: 3.3, acc: 2, spd: 1.2 } },
   lf: { name: 'Left field', boosts: { fld: 0.9, spd: 1.2 } },
   cf: { name: 'Center field', boosts: { fld: 1.3, rea: 1.5, arm: 2.5, acc: 1.5, spd: 2 } },
   rf: { name: 'Right field', boosts: { fld: 1.2, rea: 1.2, arm: 3.5, acc: 1.5, spd: 1.2 } },
   dh: { name: 'Designated hitter', boosts: {} },
+};
+
+/**
+ * Typical fielding by position, from recent MLB seasons: plays made per nine
+ * innings (range factor) and fielding percentage. Catchers' range factor is
+ * mostly strikeouts, so it isn't used for them.
+ */
+export const FIELDING_NORMS = {
+  c: { range: null, fielding: 0.992 },
+  '1b': { range: 8.8, fielding: 0.993 },
+  '2b': { range: 4.6, fielding: 0.984 },
+  '3b': { range: 2.6, fielding: 0.96 },
+  ss: { range: 4.1, fielding: 0.972 },
+  lf: { range: 1.8, fielding: 0.985 },
+  cf: { range: 2.5, fielding: 0.99 },
+  rf: { range: 1.9, fielding: 0.985 },
 };
 
 /** Used when someone pitches and doesn't play another position. */
@@ -114,6 +131,9 @@ export const STATS = {
   ab: { max: 999, whole: true },
   so: { max: 999, whole: true },
   risp: { max: 1, decimals: 3 },
+  fin: { max: 9999 },
+  po: { max: 9999, whole: true },
+  ast: { max: 9999, whole: true },
   err: { max: 999, whole: true },
   era: { max: 99, decimals: 2 },
   gs: { max: 99, whole: true },
@@ -124,11 +144,19 @@ export const STATS = {
 };
 
 /** Stats that only go up, so games since an upgrade can be worked out. */
-export const RUNNING_TOTALS = ['ab', 'so', 'err', 'gs', 'ip', 'bba', 'ha'];
+export const RUNNING_TOTALS = ['ab', 'so', 'gs', 'ip', 'bba', 'ha', 'fin', 'po', 'ast', 'err'];
 
-/** How much to play after an upgrade before judging it on new games alone. */
+/** Totals in baseball innings, where 12.1 means 12 and a third. */
+export const INNING_TOTALS = ['ip', 'fin'];
+
+/**
+ * How much to play after an upgrade before judging it on new games alone,
+ * by rating, then group, then side.
+ */
 export const WAIT_FOR = {
   sta: { stat: 'gs', amount: 5, unit: 'start' },
+  Fielding: { stat: 'fin', amount: 150, unit: 'inning in the field' },
+  Throwing: { stat: 'fin', amount: 150, unit: 'inning in the field' },
   pitching: { stat: 'ip', amount: 20, unit: 'inning' },
   other: { stat: 'ab', amount: 100, unit: 'at-bat' },
 };

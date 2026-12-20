@@ -145,9 +145,9 @@ test('the same ratings give a different plan at each position', () => {
 });
 
 test('short starts, errors and a low average with RISP raise the matching ratings', () => {
-  const me = { ...TWO_WAY, ip: 40, gs: 10, ab: 300, err: 15, risp: 0.15 };
+  const me = { ...TWO_WAY, ip: 40, gs: 10, risp: 0.15, fin: 300, po: 50, ast: 60, err: 8 };
   const { boosts } = seasonTotals(me);
-  for (const id of ['sta', 'fld', 'rea', 'acc', 'clt']) assert.ok(boosts[id] > 1, id);
+  for (const id of ['sta', 'fld', 'rea', 'acc', 'spd', 'clt']) assert.ok(boosts[id] > 1, id);
   assert.equal(seasonTotals({ ...me, pitching: 'reliever' }).boosts.sta, undefined);
   assert.deepEqual(seasonTotals(TWO_WAY).boosts, {});
 });
@@ -246,4 +246,22 @@ test('a step keeps its place until it is finished', () => {
     state = upgrade(state, 'sta', v);
     assert.equal(place(state), place(start), `at ${v}`);
   }
+});
+
+test('fielding is judged against the position, from 150 innings', () => {
+  const me = { fin: 300, po: 50, ast: 104, err: 3 }; // 4.6 plays a game, .981
+  const at = (position, extra = {}) => seasonTotals({ ...me, ...extra, position });
+  assert.ok(Math.abs(at('2b').boosts.rea - 1) < 0.05);
+  assert.ok(at('3b').boosts.rea < 1); // the same plays are a lot at third
+  assert.ok(at('2b', { ast: 40 }).boosts.rea > 1.3);
+  assert.equal(at('c').boosts.rea, undefined);
+  assert.equal(at('2b', { fin: 100 }).needsFielding, true);
+  assert.deepEqual(at('2b', { fin: 100 }).boosts, {});
+});
+
+test('fielding upgrades wait for innings in the field', () => {
+  const state = { fld: { v: 50, cost: 4 }, me: { position: '2b', fin: 200, po: 40, ast: 60, err: 9 } };
+  const bought = upgrade(state, 'fld', 52);
+  assert.deepEqual(waitingUpgrades(bought), [{ id: 'fld', left: 150, unit: 'inning in the field' }]);
+  assert.deepEqual(waitingUpgrades({ ...bought, me: { ...bought.me, fin: 350.1 } }), []);
 });
